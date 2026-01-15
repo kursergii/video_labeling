@@ -21,6 +21,8 @@ VideoFrameExtractor
 *.user
 *.autosave
 .vscode/
+*.code-workspace
+*.json
 
 # Video files and extracted frames (sample data)
 *.mp4
