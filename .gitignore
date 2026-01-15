@@ -1,0 +1,42 @@
+# Build directories
+build/
+cmake-build-*/
+
+# Qt generated files
+moc_*.cpp
+ui_*.h
+qrc_*.cpp
+*.moc
+
+# Object files
+*.o
+*.obj
+
+# Compiled executables
+VideoFrameExtractor
+*.exe
+
+# IDE files
+.idea/
+*.user
+*.autosave
+.vscode/
+
+# Video files and extracted frames (sample data)
+*.mp4
+*.avi
+*.mkv
+*.mov
+*.wmv
+*.flv
+car1/
+*/frame_*.png
+*/frame_*.txt
+*/classes.txt
+*/annotations.xml
+*/gt.txt
+*/output.mp4
+
+# OS generated files
+.DS_Store
+Thumbs.db
