@@ -22,12 +22,26 @@
 
 class ImageLabel;
 
+/**
+ * Represents a tracked object with its annotations across frames.
+ * Each object has a unique ID, a class/category, and bounding boxes per frame.
+ */
 struct TrackedObject {
-    int id;
-    int classId;
-    QMap<int, QRect> frames;  // frame index -> bounding box
+    int id;                     // Unique object identifier
+    int classId;                // Index into m_classNames
+    QMap<int, QRect> frames;    // frame index -> bounding box
 };
 
+/**
+ * Main application window for multi-object video annotation and tracking.
+ *
+ * Provides functionality for:
+ * - Loading videos and extracting frames to PNG
+ * - Drawing and editing bounding box annotations
+ * - Tracking objects across frames using OpenCV CSRT tracker
+ * - Managing object classes/categories
+ * - Exporting annotations in YOLO, CVAT, and MOT formats
+ */
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
@@ -60,21 +74,26 @@ private slots:
     void exportMOT();
 
 private:
-    void extractFrames(const QString &videoPath);
-    void loadFrameList(const QString &directory);
-    void displayFrame(int index);
-    void updateNavigationState();
-    void preloadFrames(int centerIndex);
-    QPixmap* getFrame(int index);
-    void loadAnnotations();
-    void loadClasses();
-    void saveClasses();
+    // Video/frame management
+    void extractFrames(const QString &videoPath);  // Extract video to PNG frames
+    void loadFrameList(const QString &directory);  // Load existing frames from directory
+    void displayFrame(int index);                  // Display frame and its annotations
+    void updateNavigationState();                  // Update button enabled states
+    void preloadFrames(int centerIndex);           // Preload nearby frames into cache
+    QPixmap* getFrame(int index);                  // Get frame from cache or load it
+    cv::Mat loadCvImage(int index);                // Load frame as OpenCV Mat
+
+    // Annotation persistence
+    void loadAnnotations();                        // Load YOLO annotations from .txt files
+    void loadClasses();                            // Load class names from classes.txt
+    void saveClasses();                            // Save class names to classes.txt
     QString rectToYolo(const QRect &rect, int classId, int imageWidth, int imageHeight);
-    cv::Mat loadCvImage(int index);
-    void trackToFrame(int targetIndex);
-    void updateObjectList();
-    QColor getColorForObject(int objectId);
-    int getNextObjectId();
+
+    // Object tracking
+    void trackToFrame(int targetIndex);            // Track current object to target frame
+    void updateObjectList();                       // Refresh object list widget
+    QColor getColorForObject(int objectId);        // Get unique color for object
+    int getNextObjectId();                         // Generate next available object ID
 
     QPushButton *m_openButton;
     QLabel *m_statusLabel;
@@ -108,23 +127,27 @@ private:
     QPushButton *m_exportCVATButton;
     QPushButton *m_exportMOTButton;
 
-    QStringList m_framePaths;
-    int m_currentFrame;
-    QString m_outputDir;
-    QRect m_selectedRect;
+    // Frame data
+    QStringList m_framePaths;              // Paths to all PNG frames
+    int m_currentFrame;                    // Currently displayed frame index
+    QString m_outputDir;                   // Directory containing frames
+    QRect m_selectedRect;                  // Current selection rectangle
 
+    // Frame caching for smooth navigation
     QCache<int, QPixmap> m_frameCache;
     static const int CACHE_SIZE = 50;
 
-    // Multi-object tracking
-    QMap<int, TrackedObject> m_objects;  // object ID -> TrackedObject
-    int m_currentObjectId;
-    QStringList m_classNames;
+    // Multi-object annotation data
+    QMap<int, TrackedObject> m_objects;    // All tracked objects (id -> object)
+    int m_currentObjectId;                 // Currently selected object (-1 if none)
+    QStringList m_classNames;              // Available class/category names
 
-    cv::Ptr<cv::Tracker> m_tracker;
-    bool m_isTracking;
-    int m_trackStartFrame;
+    // OpenCV tracker state
+    cv::Ptr<cv::Tracker> m_tracker;        // CSRT tracker instance
+    bool m_isTracking;                     // Whether tracking mode is active
+    int m_trackStartFrame;                 // Frame where tracking started
 
+    // Playback state
     QTimer *m_playTimer;
     bool m_isPlaying;
 };

@@ -219,6 +219,10 @@ void MainWindow::openVideo()
     }
 }
 
+/**
+ * Extract frames from video file to PNG images.
+ * If frames already exist in the output directory, load them instead.
+ */
 void MainWindow::extractFrames(const QString &videoPath)
 {
     QFileInfo fileInfo(videoPath);
@@ -227,6 +231,7 @@ void MainWindow::extractFrames(const QString &videoPath)
 
     QDir dir(m_outputDir);
 
+    // Check if frames were already extracted previously
     if (dir.exists()) {
         QStringList pngFiles = dir.entryList(QStringList() << "*.png", QDir::Files);
         if (!pngFiles.isEmpty()) {
@@ -315,6 +320,10 @@ void MainWindow::loadFrameList(const QString &directory)
     displayFrame(0);
 }
 
+/**
+ * Get a unique color for an object based on its ID.
+ * Colors cycle through a predefined palette for visual distinction.
+ */
 QColor MainWindow::getColorForObject(int objectId)
 {
     static QVector<QColor> colors = {
@@ -679,6 +688,10 @@ void MainWindow::stopTracking()
     m_statusLabel->setText("Tracking stopped");
 }
 
+/**
+ * Use OpenCV tracker to track current object to target frame.
+ * If tracking fails (object lost or invalid bbox), user can redraw.
+ */
 void MainWindow::trackToFrame(int targetIndex)
 {
     if (!m_isTracking || !m_tracker || m_currentObjectId < 0) {
@@ -694,6 +707,7 @@ void MainWindow::trackToFrame(int targetIndex)
     cv::Rect bbox;
     bool success = m_tracker->update(frame, bbox);
 
+    // Validate tracking result: must be within frame bounds and reasonable size
     if (success && bbox.x >= 0 && bbox.y >= 0 &&
         bbox.x + bbox.width < frame.cols && bbox.y + bbox.height < frame.rows &&
         bbox.width > 5 && bbox.height > 5) {
@@ -706,6 +720,7 @@ void MainWindow::trackToFrame(int targetIndex)
         displayFrame(targetIndex);
         m_statusLabel->setText(QString("Tracked object %1 to frame %2").arg(m_currentObjectId).arg(targetIndex + 1));
     } else {
+        // Tracking lost - user can redraw selection to reinitialize tracker
         m_statusLabel->setText("Tracking lost - redraw selection to continue");
         displayFrame(targetIndex);
     }
@@ -748,6 +763,10 @@ void MainWindow::onPlayTimer()
     }
 }
 
+/**
+ * Convert bounding box to YOLO format: class_id x_center y_center width height
+ * All coordinates are normalized to [0, 1] relative to image dimensions.
+ */
 QString MainWindow::rectToYolo(const QRect &rect, int classId, int imageWidth, int imageHeight)
 {
     double xCenter = (rect.x() + rect.width() / 2.0) / imageWidth;
@@ -814,6 +833,10 @@ void MainWindow::saveAnnotations()
     QMessageBox::information(this, "Saved", QString("Saved YOLO annotations for %1 frames").arg(savedCount));
 }
 
+/**
+ * Export annotations in CVAT XML format.
+ * CVAT uses track-based format with bounding boxes per frame.
+ */
 void MainWindow::exportCVAT()
 {
     QString outputPath = QFileDialog::getSaveFileName(this, "Export CVAT", m_outputDir + "/annotations.xml", "XML Files (*.xml)");
@@ -869,6 +892,11 @@ void MainWindow::exportCVAT()
     QMessageBox::information(this, "Exported", "CVAT annotations exported to:\n" + outputPath);
 }
 
+/**
+ * Export annotations in MOT Challenge format (CSV).
+ * Format: frame, id, x, y, w, h, confidence, class, visibility
+ * Frame numbers are 1-indexed as per MOT specification.
+ */
 void MainWindow::exportMOT()
 {
     QString outputPath = QFileDialog::getSaveFileName(this, "Export MOT", m_outputDir + "/gt.txt", "Text Files (*.txt)");
@@ -881,8 +909,6 @@ void MainWindow::exportMOT()
     }
 
     QTextStream out(&file);
-
-    // MOT format: frame, id, x, y, w, h, conf, class, visibility
     for (int frame = 0; frame < m_framePaths.size(); ++frame) {
         for (auto it = m_objects.constBegin(); it != m_objects.constEnd(); ++it) {
             const TrackedObject &obj = it.value();
@@ -903,6 +929,10 @@ void MainWindow::exportMOT()
     QMessageBox::information(this, "Exported", "MOT annotations exported to:\n" + outputPath);
 }
 
+/**
+ * Generate output video with all annotations drawn as colored bounding boxes.
+ * Each object is drawn with its unique color and label (ID:class).
+ */
 void MainWindow::makeVideo()
 {
     if (m_objects.isEmpty()) {
@@ -962,11 +992,13 @@ void MainWindow::makeVideo()
     QMessageBox::information(this, "Complete", "Video saved to:\n" + outputPath);
 }
 
+/**
+ * Load existing annotations from YOLO format .txt files.
+ * Creates TrackedObject instances grouped by class when possible.
+ */
 void MainWindow::loadAnnotations()
 {
     m_objects.clear();
-
-    // Try to load from YOLO format
     for (int i = 0; i < m_framePaths.size(); ++i) {
         QString txtPath = m_framePaths[i];
         txtPath.replace(".png", ".txt");

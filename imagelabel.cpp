@@ -50,36 +50,49 @@ void ImageLabel::updateScaledPixmap()
     m_imageRect = QRect(x, y, m_scaledPixmap.width(), m_scaledPixmap.height());
 }
 
+/**
+ * Convert widget coordinates to original image coordinates.
+ * Accounts for image scaling and centering within the widget.
+ */
 QPoint ImageLabel::mapToImage(const QPoint &widgetPos) const
 {
     if (m_originalPixmap.isNull() || m_scaledPixmap.isNull()) {
         return QPoint();
     }
 
+    // Offset from image origin within widget
     int x = widgetPos.x() - m_imageRect.x();
     int y = widgetPos.y() - m_imageRect.y();
 
+    // Scale factor from scaled image to original
     double scaleX = static_cast<double>(m_originalPixmap.width()) / m_scaledPixmap.width();
     double scaleY = static_cast<double>(m_originalPixmap.height()) / m_scaledPixmap.height();
 
     int imgX = static_cast<int>(x * scaleX);
     int imgY = static_cast<int>(y * scaleY);
 
+    // Clamp to image bounds
     imgX = qBound(0, imgX, m_originalPixmap.width());
     imgY = qBound(0, imgY, m_originalPixmap.height());
 
     return QPoint(imgX, imgY);
 }
 
+/**
+ * Convert original image coordinates to widget coordinates.
+ * Used for drawing stored rectangles at correct positions on scaled image.
+ */
 QRect ImageLabel::mapToWidget(const QRect &imageRect) const
 {
     if (m_originalPixmap.isNull() || m_scaledPixmap.isNull()) {
         return QRect();
     }
 
+    // Scale factor from original to scaled image
     double scaleX = static_cast<double>(m_scaledPixmap.width()) / m_originalPixmap.width();
     double scaleY = static_cast<double>(m_scaledPixmap.height()) / m_originalPixmap.height();
 
+    // Scale and offset to widget coordinates
     int x = static_cast<int>(imageRect.x() * scaleX) + m_imageRect.x();
     int y = static_cast<int>(imageRect.y() * scaleY) + m_imageRect.y();
     int w = static_cast<int>(imageRect.width() * scaleX);
