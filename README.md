@@ -123,6 +123,18 @@ Example: `0 0.5 0.5 0.2 0.3` = Class 0, centered, 20% width, 30% height
 - Add classes before labeling (saves time)
 - Use consistent naming
 
+## Scripts
+
+### split_video.py
+
+Split long videos into shorter segments for easier labeling. Requires `ffmpeg`.
+
+```bash
+./scripts/split_video.py video.avi              # 10-second segments
+./scripts/split_video.py video.mp4 -d 15        # 15-second segments
+./scripts/split_video.py video.mp4 -o output/   # Custom output folder
+```
+
 ## Project Structure
 
 ```
@@ -134,6 +146,8 @@ labeling/
 │   ├── mainwindow.h
 │   ├── imagelabel.cpp
 │   └── imagelabel.h
+├── scripts/
+│   └── split_video.py
 ├── bin/              # Built executable
 └── build/            # Build files
 ```
