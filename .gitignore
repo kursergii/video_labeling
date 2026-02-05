@@ -1,5 +1,6 @@
 # Build directories
 build/
+bin/
 cmake-build-*/
 
 # Qt generated files
@@ -22,7 +23,8 @@ VideoFrameExtractor
 *.autosave
 .vscode/
 *.code-workspace
-*.json
+CMakePresets.json
+CMakeUserPresets.json
 
 # Video files and extracted frames (sample data)
 *.mp4

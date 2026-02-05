@@ -1,41 +1,26 @@
-# Multi-Object Video Tracker
+# Labeling
 
-A Qt6/OpenCV-based application for video annotation and multi-object tracking with export support for various annotation formats.
+A Qt6/OpenCV-based application for video and image annotation with YOLO export support.
 
 ## Features
 
-### Video Processing
-- Open video files (MP4, AVI, MKV, MOV, WMV, FLV)
-- Automatic frame extraction to PNG with caching
-- Smart loading - reuses existing extracted frames if available
-- Frame-by-frame navigation with slider and prev/next buttons
-- Video playback with adjustable FPS (1-60)
+### Input Sources
+- **Video files** - MP4, AVI, MKV, MOV, WMV, FLV (auto-extracts frames)
+- **Image folders** - PNG, JPG, JPEG, BMP, TIFF
 
-### Multi-Object Annotation
-- Draw bounding boxes by clicking and dragging on frames
-- Support for multiple tracked objects with unique IDs
-- Color-coded visualization for each object
-- Object labels displayed on frames (ID:class format)
-- Add/delete objects dynamically
+### Annotation
+- Draw bounding boxes by clicking and dragging
+- Multiple objects with unique IDs and colors
+- Custom class/category management
 - Per-frame annotation storage
 
-### Object Tracking
-- CSRT tracker (OpenCV) for automatic object tracking
-- Track objects across frames with single-click progression
+### Object Tracking (for video)
+- CSRT tracker (OpenCV) for automatic tracking across frames
 - Re-draw capability when tracker loses accuracy
-- Tracking state preserved during playback
 
-### Category/Class Management
-- Default classes: object, person, car, animal
-- Add custom classes via UI
-- Assign classes to each tracked object
-- Classes saved to `classes.txt` for reuse
-
-### Export Formats
-- **YOLO** - Normalized coordinates (class, x_center, y_center, width, height)
-- **CVAT** - XML format compatible with CVAT annotation tool
-- **MOT** - MOTChallenge format (frame, id, x, y, w, h, conf, class, visibility)
-- **Video** - Generate annotated video with colored bounding boxes
+### Export
+- **YOLO format** - Normalized coordinates for training
+- **Annotated video** - MP4 with colored bounding boxes
 
 ## Requirements
 
@@ -49,67 +34,109 @@ A Qt6/OpenCV-based application for video annotation and multi-object tracking wi
 ```bash
 mkdir build && cd build
 cmake ..
-make  # or ninja
+make
 ```
 
-## Usage
+Executable is built to `bin/labeling`.
 
-1. Click **Open Video** to select a video file
-2. Frames are extracted to a folder named after the video
-3. Use **Add** to create a new tracked object
-4. Draw bounding box on the object in the frame
-5. Select class from dropdown or add new class with **+**
-6. Use **Track** to enable automatic tracking, then **>** to track to next frame
-7. Navigate frames with slider or prev/next buttons
-8. Export annotations in desired format
+## Workflow
 
-### Keyboard/Mouse Controls
-- **Left click + drag** - Draw bounding box
-- **< / >** buttons - Previous/next frame
-- **Slider** - Jump to specific frame
+### 1. Open Source
 
-### Object List
-- Click object in list to select it
-- Selected object shown with thicker border
-- Change class via dropdown when object is selected
+- **Open Video**: Select video file, frames are extracted automatically
+- **Open Images**: Select folder with images
 
-## File Structure
+### 2. Add Objects
+
+1. Click **Add** to create a new object
+2. Draw bounding box around the object
+3. Select or add class with **+** button
+
+### 3. Track Objects (video only)
+
+1. Click **Track** to enable automatic tracking
+2. Use **>** to track object to next frame
+3. Redraw if tracker loses accuracy
+
+### 4. Navigate
+
+- **< / >** buttons: Previous/next frame
+- **Slider**: Jump to specific frame
+- **Play/Stop**: Video playback with adjustable FPS
+
+### 5. Export
+
+- **Save YOLO**: Export annotations as .txt files
+- **Save Video**: Generate video with drawn boxes
+
+## Controls Reference
+
+| Action | How To |
+|--------|--------|
+| Draw box | Left click + drag on frame |
+| Select object | Click object in list |
+| Change class | Select object, use class dropdown |
+| Delete object | Select object, click Delete |
+| Clear box | Select object, click Clear |
+
+## Output Structure
 
 ```
-video_name/
-├── frame_000000.png
-├── frame_000001.png
+video_name/           # or image folder
+├── image_001.png
+├── image_001.txt     # YOLO annotation
+├── image_002.png
+├── image_002.txt
 ├── ...
-├── frame_000000.txt  (YOLO annotations)
-├── frame_000001.txt
-├── ...
-└── classes.txt
+└── classes.txt       # Class names
 ```
 
-## Export Format Details
+## YOLO Annotation Format
 
-### YOLO Format
 Each `.txt` file contains one line per object:
+
 ```
 <class_id> <x_center> <y_center> <width> <height>
 ```
-All values normalized to [0, 1].
 
-### CVAT XML Format
-```xml
-<annotations>
-  <track id="1" label="person">
-    <box frame="0" xtl="100" ytl="200" xbr="300" ybr="400" .../>
-  </track>
-</annotations>
-```
+All values normalized to [0, 1]:
+- `x_center`: Box center X / image width
+- `y_center`: Box center Y / image height
+- `width`: Box width / image width
+- `height`: Box height / image height
 
-### MOT Format
-CSV with columns:
+Example: `0 0.5 0.5 0.2 0.3` = Class 0, centered, 20% width, 30% height
+
+## Tips for Good Labels
+
+### Bounding Boxes
+- Draw tight boxes around objects
+- Include full object, no parts cut off
+- Be consistent across frames
+
+### Tracking
+- Label every N frames (e.g., every 5th frame)
+- Use tracker to interpolate, then verify
+- Redraw when object changes significantly
+
+### Classes
+- Add classes before labeling (saves time)
+- Use consistent naming
+
+## Project Structure
+
 ```
-frame, id, x, y, width, height, confidence, class, visibility
+labeling/
+├── CMakeLists.txt
+├── src/
+│   ├── main.cpp
+│   ├── mainwindow.cpp
+│   ├── mainwindow.h
+│   ├── imagelabel.cpp
+│   └── imagelabel.h
+├── bin/              # Built executable
+└── build/            # Build files
 ```
-Frame numbers are 1-indexed.
 
 ## License
 

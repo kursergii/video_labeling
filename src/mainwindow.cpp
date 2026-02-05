@@ -30,10 +30,9 @@ MainWindow::MainWindow(QWidget *parent)
     m_playTimer = new QTimer(this);
     connect(m_playTimer, &QTimer::timeout, this, &MainWindow::onPlayTimer);
 
-    // Default classes
-    m_classNames << "object" << "person" << "car" << "animal";
+    // No default classes - user adds their own
 
-    setWindowTitle("Multi-Object Tracker");
+    setWindowTitle("Labeling");
     setMinimumSize(1000, 700);
 
     auto *centralWidget = new QWidget(this);
@@ -43,9 +42,14 @@ MainWindow::MainWindow(QWidget *parent)
     auto *leftPanel = new QWidget(this);
     auto *leftLayout = new QVBoxLayout(leftPanel);
 
-    // Open button
+    // Open buttons
+    auto *openLayout = new QHBoxLayout();
     m_openButton = new QPushButton("Open Video", this);
     m_openButton->setMinimumHeight(40);
+    m_openImagesButton = new QPushButton("Open Images", this);
+    m_openImagesButton->setMinimumHeight(40);
+    openLayout->addWidget(m_openButton);
+    openLayout->addWidget(m_openImagesButton);
 
     // Image display area
     m_imageLabel = new ImageLabel(this);
@@ -105,12 +109,12 @@ MainWindow::MainWindow(QWidget *parent)
     navLayout->addWidget(m_frameCountLabel);
 
     // Status
-    m_statusLabel = new QLabel("Open a video file to start", this);
+    m_statusLabel = new QLabel("Open a video or image folder to start", this);
     m_statusLabel->setAlignment(Qt::AlignCenter);
     m_progressBar = new QProgressBar(this);
     m_progressBar->setVisible(false);
 
-    leftLayout->addWidget(m_openButton);
+    leftLayout->addLayout(openLayout);
     leftLayout->addWidget(m_imageLabel, 1);
     leftLayout->addLayout(selectionLayout);
     leftLayout->addLayout(trackingLayout);
@@ -160,16 +164,10 @@ MainWindow::MainWindow(QWidget *parent)
 
     m_saveAnnotationsButton = new QPushButton("Save YOLO", this);
     m_saveAnnotationsButton->setEnabled(false);
-    m_exportCVATButton = new QPushButton("Export CVAT", this);
-    m_exportCVATButton->setEnabled(false);
-    m_exportMOTButton = new QPushButton("Export MOT", this);
-    m_exportMOTButton->setEnabled(false);
-    m_makeVideoButton = new QPushButton("Make Video", this);
+    m_makeVideoButton = new QPushButton("Save Video", this);
     m_makeVideoButton->setEnabled(false);
 
     exportLayout->addWidget(m_saveAnnotationsButton);
-    exportLayout->addWidget(m_exportCVATButton);
-    exportLayout->addWidget(m_exportMOTButton);
     exportLayout->addWidget(m_makeVideoButton);
 
     rightLayout->addWidget(objectsGroup);
@@ -184,6 +182,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     // Connect signals
     connect(m_openButton, &QPushButton::clicked, this, &MainWindow::openVideo);
+    connect(m_openImagesButton, &QPushButton::clicked, this, &MainWindow::openImages);
     connect(m_prevButton, &QPushButton::clicked, this, &MainWindow::previousFrame);
     connect(m_nextButton, &QPushButton::clicked, this, &MainWindow::nextFrame);
     connect(m_frameSlider, &QSlider::valueChanged, this, &MainWindow::sliderChanged);
@@ -195,14 +194,12 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_stopTrackButton, &QPushButton::clicked, this, &MainWindow::stopTracking);
     connect(m_playButton, &QPushButton::clicked, this, &MainWindow::playVideo);
     connect(m_stopPlayButton, &QPushButton::clicked, this, &MainWindow::stopVideo);
-    connect(m_makeVideoButton, &QPushButton::clicked, this, &MainWindow::makeVideo);
     connect(m_addObjectButton, &QPushButton::clicked, this, &MainWindow::addObject);
     connect(m_deleteObjectButton, &QPushButton::clicked, this, &MainWindow::deleteObject);
     connect(m_objectList, &QListWidget::currentRowChanged, this, &MainWindow::onObjectSelected);
     connect(m_classComboBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &MainWindow::onClassChanged);
     connect(m_addClassButton, &QPushButton::clicked, this, &MainWindow::addClass);
-    connect(m_exportCVATButton, &QPushButton::clicked, this, &MainWindow::exportCVAT);
-    connect(m_exportMOTButton, &QPushButton::clicked, this, &MainWindow::exportMOT);
+    connect(m_makeVideoButton, &QPushButton::clicked, this, &MainWindow::makeVideo);
 }
 
 void MainWindow::openVideo()
@@ -216,6 +213,58 @@ void MainWindow::openVideo()
 
     if (!videoPath.isEmpty()) {
         extractFrames(videoPath);
+    }
+}
+
+void MainWindow::openImages()
+{
+    QString dir = QFileDialog::getExistingDirectory(
+        this,
+        "Open Image Folder",
+        QString(),
+        QFileDialog::ShowDirsOnly
+    );
+
+    if (!dir.isEmpty()) {
+        m_outputDir = dir;
+
+        QDir folder(dir);
+        QStringList filters;
+        filters << "*.png" << "*.jpg" << "*.jpeg" << "*.bmp" << "*.tiff" << "*.tif";
+
+        m_framePaths.clear();
+        m_objects.clear();
+        m_currentObjectId = -1;
+
+        QStringList files = folder.entryList(filters, QDir::Files, QDir::Name);
+        for (const QString &file : files) {
+            m_framePaths.append(folder.absoluteFilePath(file));
+        }
+
+        if (m_framePaths.isEmpty()) {
+            m_statusLabel->setText("No images found in folder");
+            return;
+        }
+
+        m_currentFrame = 0;
+        m_frameSlider->setRange(0, m_framePaths.size() - 1);
+        m_frameSlider->setValue(0);
+        m_frameSlider->setEnabled(true);
+
+        m_frameCache.clear();
+        preloadFrames(0);
+
+        loadAnnotations();
+        loadClasses();
+
+        m_isTracking = false;
+        m_tracker.release();
+
+        updateObjectList();
+        updateNavigationState();
+        displayFrame(0);
+
+        m_statusLabel->setText(QString("Loaded %1 images").arg(m_framePaths.size()));
     }
 }
 
@@ -355,13 +404,15 @@ void MainWindow::updateObjectList()
     m_objectList->blockSignals(true);
     m_objectList->clear();
 
+    // Only show objects that have annotations on the current frame
     for (auto it = m_objects.constBegin(); it != m_objects.constEnd(); ++it) {
         const TrackedObject &obj = it.value();
+        if (!obj.frames.contains(m_currentFrame)) continue;
+
         QString className = (obj.classId < m_classNames.size()) ? m_classNames[obj.classId] : "unknown";
-        QString text = QString("ID %1: %2 (%3 frames)")
+        QString text = QString("%1: %2")
             .arg(obj.id)
-            .arg(className)
-            .arg(obj.frames.size());
+            .arg(className);
 
         QListWidgetItem *item = new QListWidgetItem(text);
         item->setData(Qt::UserRole, obj.id);
@@ -369,7 +420,7 @@ void MainWindow::updateObjectList()
         m_objectList->addItem(item);
     }
 
-    // Restore selection
+    // Restore selection if still visible
     for (int i = 0; i < m_objectList->count(); ++i) {
         if (m_objectList->item(i)->data(Qt::UserRole).toInt() == m_currentObjectId) {
             m_objectList->setCurrentRow(i);
@@ -379,12 +430,12 @@ void MainWindow::updateObjectList()
 
     m_objectList->blockSignals(false);
 
-    // Update annotation count
-    int totalAnnotations = 0;
+    // Update annotation count for current frame
+    int frameAnnotations = 0;
     for (const TrackedObject &obj : m_objects) {
-        totalAnnotations += obj.frames.size();
+        if (obj.frames.contains(m_currentFrame)) frameAnnotations++;
     }
-    m_annotationCountLabel->setText(QString("Total annotations: %1").arg(totalAnnotations));
+    m_annotationCountLabel->setText(QString("Annotations: %1").arg(frameAnnotations));
 }
 
 void MainWindow::displayFrame(int index)
@@ -512,8 +563,6 @@ void MainWindow::updateNavigationState()
     m_deleteObjectButton->setEnabled(hasCurrentObject);
 
     m_saveAnnotationsButton->setEnabled(hasObjects && !m_isPlaying);
-    m_exportCVATButton->setEnabled(hasObjects && !m_isPlaying);
-    m_exportMOTButton->setEnabled(hasObjects && !m_isPlaying);
     m_makeVideoButton->setEnabled(hasObjects && !m_isPlaying);
 }
 
@@ -802,8 +851,8 @@ void MainWindow::saveAnnotations()
             }
         }
 
-        QString txtPath = m_framePaths[i];
-        txtPath.replace(".png", ".txt");
+        QFileInfo fileInfo(m_framePaths[i]);
+        QString txtPath = fileInfo.absolutePath() + "/" + fileInfo.completeBaseName() + ".txt";
 
         if (!lines.isEmpty()) {
             QFile file(txtPath);
@@ -834,104 +883,7 @@ void MainWindow::saveAnnotations()
 }
 
 /**
- * Export annotations in CVAT XML format.
- * CVAT uses track-based format with bounding boxes per frame.
- */
-void MainWindow::exportCVAT()
-{
-    QString outputPath = QFileDialog::getSaveFileName(this, "Export CVAT", m_outputDir + "/annotations.xml", "XML Files (*.xml)");
-    if (outputPath.isEmpty()) return;
-
-    QFile file(outputPath);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        QMessageBox::critical(this, "Error", "Failed to create file");
-        return;
-    }
-
-    QTextStream out(&file);
-    out << "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n";
-    out << "<annotations>\n";
-    out << "  <version>1.1</version>\n";
-
-    // Meta info
-    out << "  <meta>\n";
-    out << "    <task>\n";
-    out << "      <size>" << m_framePaths.size() << "</size>\n";
-    out << "      <labels>\n";
-    for (int i = 0; i < m_classNames.size(); ++i) {
-        out << "        <label>\n";
-        out << "          <name>" << m_classNames[i] << "</name>\n";
-        out << "        </label>\n";
-    }
-    out << "      </labels>\n";
-    out << "    </task>\n";
-    out << "  </meta>\n";
-
-    // Tracks
-    for (auto it = m_objects.constBegin(); it != m_objects.constEnd(); ++it) {
-        const TrackedObject &obj = it.value();
-        QString className = (obj.classId < m_classNames.size()) ? m_classNames[obj.classId] : "object";
-
-        out << "  <track id=\"" << obj.id << "\" label=\"" << className << "\">\n";
-
-        for (auto frameIt = obj.frames.constBegin(); frameIt != obj.frames.constEnd(); ++frameIt) {
-            const QRect &rect = frameIt.value();
-            out << "    <box frame=\"" << frameIt.key() << "\" "
-                << "xtl=\"" << rect.x() << "\" ytl=\"" << rect.y() << "\" "
-                << "xbr=\"" << rect.right() << "\" ybr=\"" << rect.bottom() << "\" "
-                << "outside=\"0\" occluded=\"0\" keyframe=\"1\"/>\n";
-        }
-
-        out << "  </track>\n";
-    }
-
-    out << "</annotations>\n";
-    file.close();
-
-    m_statusLabel->setText("Exported CVAT format");
-    QMessageBox::information(this, "Exported", "CVAT annotations exported to:\n" + outputPath);
-}
-
-/**
- * Export annotations in MOT Challenge format (CSV).
- * Format: frame, id, x, y, w, h, confidence, class, visibility
- * Frame numbers are 1-indexed as per MOT specification.
- */
-void MainWindow::exportMOT()
-{
-    QString outputPath = QFileDialog::getSaveFileName(this, "Export MOT", m_outputDir + "/gt.txt", "Text Files (*.txt)");
-    if (outputPath.isEmpty()) return;
-
-    QFile file(outputPath);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        QMessageBox::critical(this, "Error", "Failed to create file");
-        return;
-    }
-
-    QTextStream out(&file);
-    for (int frame = 0; frame < m_framePaths.size(); ++frame) {
-        for (auto it = m_objects.constBegin(); it != m_objects.constEnd(); ++it) {
-            const TrackedObject &obj = it.value();
-            if (obj.frames.contains(frame)) {
-                const QRect &rect = obj.frames[frame];
-                // frame (1-indexed), id, x, y, w, h, conf, class, visibility
-                out << (frame + 1) << "," << obj.id << ","
-                    << rect.x() << "," << rect.y() << ","
-                    << rect.width() << "," << rect.height() << ","
-                    << "1," << (obj.classId + 1) << ",1\n";
-            }
-        }
-    }
-
-    file.close();
-
-    m_statusLabel->setText("Exported MOT format");
-    QMessageBox::information(this, "Exported", "MOT annotations exported to:\n" + outputPath);
-}
-
-/**
  * Generate output video with all annotations drawn as colored bounding boxes.
- * Each object is drawn with its unique color and label (ID:class).
  */
 void MainWindow::makeVideo()
 {
@@ -994,20 +946,23 @@ void MainWindow::makeVideo()
 
 /**
  * Load existing annotations from YOLO format .txt files.
- * Creates TrackedObject instances grouped by class when possible.
+ * Each annotation becomes its own object for independent labeling.
  */
 void MainWindow::loadAnnotations()
 {
     m_objects.clear();
     for (int i = 0; i < m_framePaths.size(); ++i) {
-        QString txtPath = m_framePaths[i];
-        txtPath.replace(".png", ".txt");
+        // Get annotation file path (replace any image extension with .txt)
+        QFileInfo fileInfo(m_framePaths[i]);
+        QString txtPath = fileInfo.absolutePath() + "/" + fileInfo.completeBaseName() + ".txt";
 
         QFile file(txtPath);
         if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
             QTextStream in(&file);
             while (!in.atEnd()) {
-                QString line = in.readLine();
+                QString line = in.readLine().trimmed();
+                if (line.isEmpty()) continue;
+
                 QStringList parts = line.split(' ');
                 if (parts.size() >= 5) {
                     int classId = parts[0].toInt();
@@ -1026,22 +981,13 @@ void MainWindow::loadAnnotations()
                         int w = static_cast<int>(width * imgW);
                         int h = static_cast<int>(height * imgH);
 
-                        // Create or find object with this class
-                        int objId = -1;
-                        for (auto it = m_objects.begin(); it != m_objects.end(); ++it) {
-                            if (it->classId == classId && !it->frames.contains(i)) {
-                                objId = it->id;
-                                break;
-                            }
-                        }
-                        if (objId < 0) {
-                            objId = getNextObjectId();
-                            TrackedObject obj;
-                            obj.id = objId;
-                            obj.classId = classId;
-                            m_objects[objId] = obj;
-                        }
-                        m_objects[objId].frames[i] = QRect(x, y, w, h);
+                        // Each annotation is its own object
+                        int objId = getNextObjectId();
+                        TrackedObject obj;
+                        obj.id = objId;
+                        obj.classId = classId;
+                        obj.frames[i] = QRect(x, y, w, h);
+                        m_objects[objId] = obj;
                     }
                 }
             }
@@ -1051,7 +997,7 @@ void MainWindow::loadAnnotations()
 
     if (!m_objects.isEmpty()) {
         m_currentObjectId = m_objects.firstKey();
-        m_statusLabel->setText(QString("Loaded %1 objects").arg(m_objects.size()));
+        m_statusLabel->setText(QString("Loaded %1 annotations").arg(m_objects.size()));
     }
 }
 

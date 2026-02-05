@@ -40,7 +40,7 @@ struct TrackedObject {
  * - Drawing and editing bounding box annotations
  * - Tracking objects across frames using OpenCV CSRT tracker
  * - Managing object classes/categories
- * - Exporting annotations in YOLO, CVAT, and MOT formats
+ * - Exporting annotations in YOLO format
  */
 class MainWindow : public QMainWindow
 {
@@ -52,6 +52,7 @@ public:
 
 private slots:
     void openVideo();
+    void openImages();
     void previousFrame();
     void nextFrame();
     void sliderChanged(int value);
@@ -64,14 +65,12 @@ private slots:
     void playVideo();
     void stopVideo();
     void onPlayTimer();
-    void makeVideo();
     void addObject();
     void deleteObject();
     void onObjectSelected(int index);
     void onClassChanged(int index);
     void addClass();
-    void exportCVAT();
-    void exportMOT();
+    void makeVideo();
 
 private:
     // Video/frame management
@@ -96,6 +95,7 @@ private:
     int getNextObjectId();                         // Generate next available object ID
 
     QPushButton *m_openButton;
+    QPushButton *m_openImagesButton;
     QLabel *m_statusLabel;
     QProgressBar *m_progressBar;
 
@@ -122,10 +122,6 @@ private:
     QPushButton *m_deleteObjectButton;
     QComboBox *m_classComboBox;
     QPushButton *m_addClassButton;
-
-    // Export buttons
-    QPushButton *m_exportCVATButton;
-    QPushButton *m_exportMOTButton;
 
     // Frame data
     QStringList m_framePaths;              // Paths to all PNG frames
